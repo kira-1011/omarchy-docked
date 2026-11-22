@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# Bring a minimized window back to the workspace in front of you: the one
+# minimized last, or the one at the address given. The counterpart of
+# docked-window-minimize, and what a click on the window's dock icon does.
+
+ADDRESS=${1:-$(hyprctl clients -j | jq -r '[.[] | select(.workspace.name == "special:minimized")] | sort_by(.focusHistoryID) | first | .address // empty')}
+[[ -n $ADDRESS ]] || exit 0
+
+WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
+# Named workspaces report a negative id, which Hyprland would read as a
+# selector relative to the current workspace.
+[[ $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+
+# The dock unfolds the window out of its icon. Without the dock it is brought
+# back by docked.lua, which leaves the pointer where it is, or plainly.
+omarchy-shell omarchy.dock restore "$ADDRESS" >/dev/null 2>&1 && exit 0
+hyprctl eval "o.docked_restore(\"$ADDRESS\", $WORKSPACE)" >/dev/null 2>&1 && exit 0
+
+hyprctl dispatch "hl.dsp.window.move({ workspace = \"$WORKSPACE\", window = \"address:$ADDRESS\" })" >/dev/null
+hyprctl dispatch "hl.dsp.focus({ window = \"address:$ADDRESS\" })" >/dev/null

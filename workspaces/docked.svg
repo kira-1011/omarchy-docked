@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The docked workspace layout: a tile, as tiling's own square, over a dock.
+     Drawn on a 16 unit grid so its edges land on pixels at bar sizes. Only its
+     shape is used; the bar paints it in its own text color. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <rect x="2" y="1" width="12" height="9" rx="2" fill="#000"/>
+  <rect x="4" y="12" width="8" height="3" rx="1.5" fill="#000"/>
+</svg>

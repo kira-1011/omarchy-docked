@@ -1,0 +1,77 @@
+#!/bin/bash
+
+# Show or set the layout of workspaces without one of their own: dwindle,
+# docked, scrolling, or floating. Omarchy's
+# omarchy-hyprland-workspace-layout-default, which this follows and hands the
+# other three to, with the docked layout added: tiling with titlebar buttons
+# and the dock (see ~/.config/hypr/docked.lua).
+
+if (( $# == 0 )); then
+  exec omarchy-hyprland-workspace-layout-default
+fi
+
+case $1 in
+  docked) ;;
+  dwindle | scrolling | floating) exec omarchy-hyprland-workspace-layout-default "$1" ;;
+  *)
+    echo "Usage: docked-layout-default [dwindle|docked|scrolling|floating]" >&2
+    exit 1
+    ;;
+esac
+
+MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+DEFAULT_FILE="$MODES_DIR/default.lua"
+
+mkdir -p "$MODES_DIR"
+
+# A workspace with windows on it keeps the layout it has, so changing the
+# default never rearranges work in progress: it is saved as that workspace's
+# own layout. Every other workspace, empty or not opened yet, takes the new
+# default. Minimized windows count for the workspace they left.
+busy_workspace_ids() {
+  local workspaces clients
+  workspaces=$(hyprctl workspaces -j) || return 1
+  clients=$(hyprctl clients -j) || return 1
+  printf '%s\n%s\n' "$workspaces" "$clients" | jq -rs '
+    .[0] as $workspaces | .[1] as $clients |
+    if ($workspaces | type == "array") and ($clients | type == "array") then
+      (
+        [$workspaces[] | select(.id >= 1 and (.windows // 0) > 0) | .id] +
+        [$clients[]
+          | select(.workspace.name == "special:minimized")
+          | (.tags // [])[]
+          | select(test("^omarchy-minimized-from-[1-9][0-9]*$"))
+          | sub("^omarchy-minimized-from-"; "")
+          | tonumber]
+      ) | unique | .[]
+    else
+      error("not a workspace list")
+    end
+  '
+}
+
+if ! busy=$(busy_workspace_ids); then
+  echo "docked-layout-default: could not read the workspaces or the minimized windows, so nothing was changed" >&2
+  exit 1
+fi
+
+while read -r workspace; do
+  [[ -n $workspace && ! -f $MODES_DIR/$workspace.lua ]] || continue
+  current=$(omarchy-hyprland-workspace-layout-current "$workspace")
+  if [[ $current != "docked" ]]; then
+    printf 'o.workspace_mode({ workspace = "%s", mode = "%s" })\n' "$workspace" "$current" >"$MODES_DIR/$workspace.lua"
+  fi
+done <<<"$busy"
+
+for mode_file in "$MODES_DIR"/[0-9]*.lua; do
+  [[ -f $mode_file ]] || continue
+  workspace=$(basename "$mode_file" .lua)
+  grep -qx -- "$workspace" <<<"$busy" || rm -f "$mode_file"
+done
+
+printf 'o.workspace_mode({ default = "docked" })\n' >"$DEFAULT_FILE"
+
+omarchy-restart-hyprctl
+omarchy-shell -q omarchy.workspaces refresh
+omarchy-shell -q omarchy.dock refresh
+omarchy-notification-send -g 󱂬 "Default workspace layout set to tiling with dock" >/dev/null 2>&1

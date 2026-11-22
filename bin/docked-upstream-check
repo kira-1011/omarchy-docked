@@ -1,0 +1,81 @@
+#!/bin/bash
+
+# The docked workspace layout is built on copies of Omarchy's own files: the
+# dock and the workspaces widget are clones, and docked.lua and the docked-*
+# scripts follow Omarchy's workspace modes and layout commands. Clones do not
+# follow Omarchy's updates, so this says when the originals have changed since
+# the copies were made, and with --diff, how.
+#
+#   docked-upstream-check            list the originals that changed
+#   docked-upstream-check --diff     show what changed in them
+#   docked-upstream-check --accept   take the originals as they are now for the
+#                                    new baseline, once the copies are up to date
+#   docked-upstream-check --notify   as the first, as a desktop notification
+#                                    (what the post-update hook runs)
+
+OMARCHY=${OMARCHY_PATH:-/usr/share/omarchy}
+BASELINE="${XDG_DATA_HOME:-$HOME/.local/share}/docked-mode/upstream"
+
+# The original, and what is built on it.
+ORIGINALS=(
+  "shell/plugins/dock|~/.config/omarchy/plugins/kira.docked/dock"
+  "shell/plugins/bar/widgets/Workspaces.qml|~/.config/omarchy/plugins/kira.docked/workspaces/Workspaces.qml"
+  "default/hypr/workspace-modes.lua|~/.config/hypr/docked.lua"
+  "bin/omarchy-hyprland-window-minimize|~/.local/bin/docked-window-minimize"
+  "bin/omarchy-hyprland-workspace-layout-toggle|~/.local/bin/docked-layout-cycle"
+  "bin/omarchy-hyprland-workspace-layout-default|~/.local/bin/docked-layout-default"
+)
+
+snapshot() {
+  rm -rf "$BASELINE"
+  mkdir -p "$BASELINE"
+  local entry original
+  for entry in "${ORIGINALS[@]}"; do
+    original=${entry%%|*}
+    mkdir -p "$BASELINE/$(dirname "$original")"
+    cp -a "$OMARCHY/$original" "$BASELINE/$original"
+  done
+  { omarchy-version 2>/dev/null || cat "$OMARCHY/version"; } >"$BASELINE/.version" 2>/dev/null
+}
+
+if [[ ${1:-} == "--accept" ]]; then
+  snapshot
+  echo "Baseline taken from Omarchy $(cat "$BASELINE/.version" 2>/dev/null)"
+  exit 0
+fi
+
+if [[ ! -d $BASELINE ]]; then
+  echo "No baseline yet; run: docked-upstream-check --accept" >&2
+  exit 2
+fi
+
+changed=()
+for entry in "${ORIGINALS[@]}"; do
+  original=${entry%%|*}
+  if ! diff -rq "$BASELINE/$original" "$OMARCHY/$original" >/dev/null 2>&1; then
+    changed+=("$entry")
+  fi
+done
+
+if (( ${#changed[@]} == 0 )); then
+  [[ ${1:-} == "--notify" ]] || echo "Omarchy's originals are as they were when the copies were made ($(cat "$BASELINE/.version" 2>/dev/null))."
+  exit 0
+fi
+
+if [[ ${1:-} == "--notify" ]]; then
+  omarchy-notification-send -g 󱂩 "Docked layout: Omarchy changed ${#changed[@]} file(s) it is built on" "Run docked-upstream-check --diff" >/dev/null 2>&1
+  exit 1
+fi
+
+echo "Omarchy changed since the copies were made ($(cat "$BASELINE/.version" 2>/dev/null) -> $(omarchy-version 2>/dev/null)):"
+for entry in "${changed[@]}"; do
+  printf '  %s\n      built on it: %s\n' "$OMARCHY/${entry%%|*}" "${entry##*|}"
+done
+
+if [[ ${1:-} == "--diff" ]]; then
+  for entry in "${changed[@]}"; do
+    diff -ru "$BASELINE/${entry%%|*}" "$OMARCHY/${entry%%|*}"
+  done
+fi
+
+exit 1

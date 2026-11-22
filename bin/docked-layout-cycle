@@ -1,0 +1,101 @@
+#!/bin/bash
+
+# Cycle the active workspace through the tiling, docked, scrolling, and floating
+# layouts; "back" goes the other way. Omarchy's
+# omarchy-hyprland-workspace-layout-toggle, which this follows, with the docked
+# mode added: tiling with titlebar buttons and the dock (see
+# ~/.config/hypr/docked.lua).
+
+# Layout changes replace one notification instead of stacking a new one for
+# each press, so cycling through the layouts leaves a single, current one.
+notify_layout() {
+  local state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layout-notification"
+  local last id
+  [[ -r $state ]] && read -r last <"$state"
+  if id=$(omarchy-notification-send -p -r "${last:-0}" -g 󱂬 "$1") && [[ $id =~ ^[0-9]+$ ]]; then
+    mkdir -p "$(dirname "$state")" && printf '%s\n' "$id" >"$state"
+  fi
+}
+
+DIRECTION=${1:-next}
+if [[ $DIRECTION != "next" && $DIRECTION != "back" ]]; then
+  echo "Usage: docked-layout-cycle [back]" >&2
+  exit 1
+fi
+
+ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
+# Named workspaces report a negative id, which Hyprland would read as a
+# selector relative to the current workspace.
+[[ $ACTIVE_WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
+MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
+
+CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
+
+if [[ $DIRECTION == "back" ]]; then
+  case "$CURRENT_MODE" in
+    dwindle) NEW_MODE=floating ;;
+    floating) NEW_MODE=scrolling ;;
+    scrolling) NEW_MODE=docked ;;
+    *) NEW_MODE=dwindle ;;
+  esac
+else
+  case "$CURRENT_MODE" in
+    dwindle) NEW_MODE=docked ;;
+    docked) NEW_MODE=scrolling ;;
+    scrolling) NEW_MODE=floating ;;
+    *) NEW_MODE=dwindle ;;
+  esac
+fi
+
+APPLY="o.workspace_mode({ workspace = \"$ACTIVE_WORKSPACE\", mode = \"$NEW_MODE\" })"
+
+case $NEW_MODE in
+  dwindle)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceTiling)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceTilingUnsaved)
+    ;;
+  docked)
+    SET_MESSAGE="Workspace layout set to tiling with dock"
+    UNSAVED_MESSAGE="Workspace layout set to tiling with dock but could not be saved"
+    ;;
+  scrolling)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceScrolling)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceScrollingUnsaved)
+    ;;
+  *)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceFloating)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceFloatingUnsaved)
+    ;;
+esac
+
+# Saving a mode that did not apply would leave the file naming one layout while
+# the screen shows another, and restore it at the next login.
+APPLIED=0
+if hyprctl eval "$APPLY" >/dev/null 2>&1; then
+  APPLIED=1
+fi
+
+if (( ! APPLIED )); then
+  notify_layout "$(omarchy-i18n layout.needsReload)"
+elif [[ $NEW_MODE == "$(omarchy-hyprland-workspace-layout-default)" ]] && rm -f "$MODE_FILE"; then
+  # Cycled onto the default, a workspace goes back to following it.
+  notify_layout "$SET_MESSAGE"
+elif mkdir -p "$MODES_DIR" && printf '%s\n' "$APPLY" >"$MODE_FILE"; then
+  notify_layout "$SET_MESSAGE"
+else
+  notify_layout "$UNSAVED_MESSAGE"
+fi
+
+# The bar shows the focused workspace's layout, and the dock shows on docked
+# and floating ones.
+if (( APPLIED )); then
+  omarchy-shell -q omarchy.workspaces refresh
+  omarchy-shell -q omarchy.dock refresh
+fi
+
+# The titlebar plugin is only loaded while the config loads, so the first
+# workspace of a session to want titlebars needs a reload to bring it in.
+if (( APPLIED )) && [[ $NEW_MODE == "floating" || $NEW_MODE == "docked" ]] && ! hyprctl plugin list -j 2>/dev/null | jq -e 'any(.[]?; .name == "hyprbars")' >/dev/null 2>&1; then
+  omarchy-restart-hyprctl
+fi

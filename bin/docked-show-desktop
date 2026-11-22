@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# Show the desktop: minimize every window on the workspace in front of you to
+# the dock, and, run again with none left showing, bring back the ones it sent
+# there. Windows go and come back at once, without the dock's fold: that plays
+# one window at a time.
+
+WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
+[[ $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+
+# Only workspaces with the dock have a way to bring a window back singly.
+MODE=$(omarchy-hyprland-workspace-layout-current "$WORKSPACE")
+[[ $MODE == "floating" || $MODE == "docked" ]] || exit 0
+
+# Each window it minimizes is tagged with the workspace and its turn, so they
+# come back in the opposite order, which is what puts a tiled layout back.
+TAG="docked-show-desktop-$WORKSPACE-"
+
+CLIENTS=$(hyprctl clients -j) || exit 1
+SHOWING=$(jq -r --argjson workspace "$WORKSPACE" '.[] | select(.workspace.id == $workspace and .mapped) | .address' <<<"$CLIENTS")
+
+if [[ -n $SHOWING ]]; then
+  # docked.lua sends them off in an order that can be undone exactly.
+  hyprctl eval "o.docked_show_desktop($WORKSPACE)" >/dev/null 2>&1 && exit 0
+
+  turn=0
+  while read -r address; do
+    turn=$((turn + 1))
+    hyprctl dispatch "hl.dsp.window.tag({ tag = \"+$TAG$turn\", window = \"address:$address\" })" >/dev/null
+    DOCKED_PLAIN=1 "$HOME/.local/bin/docked-window-minimize" "$address"
+  done <<<"$SHOWING"
+  exit 0
+fi
+
+jq -r --arg tag "$TAG" '
+  [.[] | select(.workspace.name == "special:minimized")
+       | . as $window
+       | ($window.tags // [] | map(select(startswith($tag))) | first) as $own
+       | select($own != null)
+       | {address: $window.address, tag: $own, turn: ($own | ltrimstr($tag) | tonumber)}]
+  | sort_by(-.turn)[] | "\(.address) \(.tag)"' <<<"$CLIENTS" |
+  while read -r address tag; do
+    hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$address\" })" >/dev/null
+    hyprctl eval "o.docked_restore(\"$address\", $WORKSPACE)" >/dev/null 2>&1 ||
+      hyprctl dispatch "hl.dsp.window.move({ workspace = \"$WORKSPACE\", window = \"address:$address\" })" >/dev/null
+  done

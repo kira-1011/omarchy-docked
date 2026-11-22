@@ -1,0 +1,58 @@
+#!/bin/bash
+
+# Minimize a window to the dock: the active window, or the one at the address
+# given. Omarchy's omarchy-hyprland-window-minimize, which this follows, only
+# minimizes on floating workspaces; this does on docked ones as well (see
+# ~/.config/hypr/docked.lua). Minimized windows wait on a special workspace,
+# and the dock brings them back.
+
+if [[ -n ${1:-} ]]; then
+  WINDOW=$(hyprctl clients -j | jq -c --arg address "$1" 'first(.[] | select(.address == $address)) // empty')
+else
+  WINDOW=$(hyprctl activewindow -j | jq -c 'select(.address != null)')
+fi
+
+[[ -n $WINDOW ]] || exit 1
+read -r ADDRESS WORKSPACE X Y WIDTH HEIGHT < <(jq -r '"\(.address) \(.workspace.id) \(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' <<<"$WINDOW")
+
+[[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+
+# Only workspaces with the dock have a way to bring a window back.
+MODE=$(omarchy-hyprland-workspace-layout-current "$WORKSPACE")
+[[ $MODE == "floating" || $MODE == "docked" ]] || exit 0
+
+# Omarchy's layout commands read this tag to tell which workspaces still have
+# windows of theirs waiting in the dock.
+remember_minimized_from() {
+  local address=$1 workspace=$2 clients tag
+  if clients=$(hyprctl clients -j); then
+    while read -r tag; do
+      [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ && $tag != "omarchy-minimized-from-$workspace" ]] || continue
+      hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$address\" })" >/dev/null
+    done < <(jq -r --arg address "$address" '.[] | select(.address == $address) | (.tags // [])[]' <<<"$clients")
+  fi
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$workspace\", window = \"address:$address\" })" >/dev/null
+}
+
+remember_minimized_from "$ADDRESS" "$WORKSPACE"
+
+# The dock plays the window out into its icon and tucks it away as it does. It
+# answers "ok" when it has; with no dock to ask, with animations off, or with a
+# fullscreen window, which has no box of its own to play out, the window just
+# goes.
+# DOCKED_PLAIN=1 skips it, for minimizing several windows at once.
+TITLED=$(jq -r 'if ((.tags // []) | index("docked-titlebar")) then 1 else 0 end' <<<"$WINDOW")
+if [[ -z ${DOCKED_PLAIN:-} ]] && (( $(jq -r '.fullscreen // 0' <<<"$WINDOW") == 0 )) &&
+  [[ $(omarchy-shell omarchy.dock minimize "$ADDRESS" "$WORKSPACE" "$X" "$Y" "$WIDTH" "$HEIGHT" "$TITLED" 2>/dev/null) == "ok" ]]; then
+  exit 0
+fi
+
+# docked.lua tucks the window away at the size it has and leaves the pointer
+# where it is. Without it the window is simply sent off.
+hyprctl eval "o.docked_minimize(\"$ADDRESS\", $WORKSPACE)" >/dev/null 2>&1 && exit 0
+
+hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$ADDRESS\" })" >/dev/null
+
+# Focus would otherwise stay with the minimized window, and the next window
+# opened would join it on the hidden workspace.
+hyprctl dispatch "hl.dsp.focus({ workspace = \"$WORKSPACE\" })" >/dev/null

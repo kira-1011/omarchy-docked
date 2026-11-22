@@ -1,0 +1,6 @@
+  // omarchy-docked: the docked workspace layout, tiling with titlebar buttons
+  // and the dock. Listed with Omarchy's own layouts under Appearance >
+  // Workspace Layout, and the Dock settings show on docked workspaces as well
+  // as floating ones.
+  "appearance.workspace-layout.docked": {"icon":"󱂩","label":"Tiling with Dock","checked":"[[ $(omarchy-hyprland-workspace-layout-default) == \"docked\" ]]","action":"$HOME/.local/bin/docked-layout-default docked"},
+  "appearance.dock": {"when":"[[ $(omarchy-hyprland-workspace-layout-current) =~ ^(floating|docked)$ ]]"},

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "kira.docked",
+  "name": "Docked",
+  "version": "0.1.0",
+  "author": "Kirubel Sentayehu",
+  "description": "A tiling workspace layout with titlebar buttons and a dock: the dock, and the workspace strip that shows the layout",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "dock/Dock.qml",
+    "barWidget": "workspaces/Workspaces.qml"
+  },
+  "barWidget": {
+    "displayName": "Workspaces",
+    "description": "Workspace number indicators, with an icon for the docked layout",
+    "category": "Compositor",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.dock"
+  }
+}

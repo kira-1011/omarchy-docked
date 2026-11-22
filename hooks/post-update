@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# After an Omarchy update, say whether it changed the files the docked
+# workspace layout is built on (see docked-upstream-check).
+"$HOME/.local/bin/docked-upstream-check" --notify
+exit 0
