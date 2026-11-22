@@ -50,12 +50,28 @@ link "$HERE/hypr/docked-bindings.lua" "$CONFIG/hypr/docked-bindings.lua"
 # required before them.
 HYPRLAND="$CONFIG/hypr/hyprland.lua"
 if ! grep -q 'require("hypr.docked")' "$HYPRLAND"; then
-  if grep -q '^require("default.hypr.toggles")' "$HYPRLAND"; then
-    sed -i '0,/^require("default.hypr.toggles")/s//-- The docked workspace layout (omarchy-docked). It wraps the workspace modes\n-- the toggles restore, so it loads before them.\nrequire("hypr.docked")\n\nrequire("default.hypr.toggles")/' "$HYPRLAND"
-  else
+  grep -q '^require("default.hypr.toggles")' "$HYPRLAND" ||
     fail "could not find require(\"default.hypr.toggles\") in $HYPRLAND. Add this line above wherever Omarchy's toggles are loaded, then run this again:
   require(\"hypr.docked\")"
-  fi
+
+  # Above the toggles line and any comment that sits on top of it, so that
+  # comment stays with the line it is about.
+  awk '
+    { lines[NR] = $0 }
+    /^require\("default\.hypr\.toggles"\)/ && !at { at = NR }
+    END {
+      while (at > 1 && lines[at - 1] ~ /^--/) at--
+      for (i = 1; i <= NR; i++) {
+        if (i == at) {
+          print "-- The docked workspace layout (omarchy-docked). It wraps the workspace modes"
+          print "-- the toggles restore, so it loads before them."
+          print "require(\"hypr.docked\")"
+          print ""
+        }
+        print lines[i]
+      }
+    }
+  ' "$HYPRLAND" >"$HYPRLAND.tmp" && mv "$HYPRLAND.tmp" "$HYPRLAND"
 fi
 
 BINDINGS="$CONFIG/hypr/bindings.lua"
@@ -103,13 +119,10 @@ SHELL_JSON="$CONFIG/omarchy/shell.json"
 on_bar() {
   [[ -f $SHELL_JSON ]] && jq -e --arg id "$1" '[.bar.layout // {} | .[]? | .[]? | (.id? // .)] | index($id) != null' "$SHELL_JSON" >/dev/null 2>&1
 }
-if on_bar "$ID"; then
-  omarchy plugin enable "$ID" >/dev/null
-elif on_bar omarchy.workspaces; then
-  omarchy plugin enable "$ID" --before omarchy.workspaces >/dev/null
+omarchy plugin enable "$ID" >/dev/null
+if on_bar omarchy.workspaces; then
+  omarchy bar move "$ID" --before omarchy.workspaces >/dev/null 2>&1 || true
   omarchy plugin disable omarchy.workspaces >/dev/null
-else
-  omarchy plugin enable "$ID" >/dev/null
 fi
 
 # Hyprland reads its config again on its own; the shell holds on to plugin
