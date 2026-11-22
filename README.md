@@ -151,6 +151,10 @@ fall back to plain tiling.
 
 ## License
 
-MIT. The dock and the workspace strip are modified copies of Omarchy's, which
-is copyright David Heinemeier Hansson and under the same license. See
-[LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
+
+The dock (`dock/`) and the workspace strip (`workspaces/`) are modified copies
+of Omarchy's own, and `hypr/docked.lua` and the commands in `bin/` follow
+Omarchy's workspace modes and layout commands. Omarchy is copyright David
+Heinemeier Hansson and released under the same license, which is why both
+names are on it.
