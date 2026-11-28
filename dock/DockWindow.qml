@@ -21,7 +21,16 @@ PanelWindow {
 
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
-  readonly property var monitor: Hyprland.monitorFor(screen)
+  // Which of Hyprland's monitors this screen is, asked again whenever its
+  // monitors change. A screen that comes back, as the laptop's does when the
+  // lid opens, can be here before Hyprland has said which monitor it is, and
+  // the answer then is none. Asked only once, the dock would have no
+  // workspace to go by and stay hidden until the shell was restarted.
+  readonly property var monitor: {
+    var monitors = Hyprland.monitors.values
+    var revision = dock ? dock.monitorRevision : 0
+    return Hyprland.monitorFor(screen)
+  }
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
   // The most fullscreen window on the workspace, as Hyprland counts it: 1 is
@@ -721,12 +730,12 @@ PanelWindow {
     // Clear of an icon swollen to its fullest.
     readonly property real clearance: window.gap + (window.magnifyMax - 1) * window.iconSize
 
-    onWantedChanged: if (wanted) shownText = slot.label
+    onWantedChanged: if (wanted && slot) shownText = slot.label
     Connections {
       target: nameLabel.slot
-      function onLabelChanged() { if (nameLabel.wanted) nameLabel.shownText = nameLabel.slot.label }
+      function onLabelChanged() { if (nameLabel.wanted && nameLabel.slot) nameLabel.shownText = nameLabel.slot.label }
     }
-    onSlotChanged: if (wanted) shownText = slot.label
+    onSlotChanged: if (wanted && slot) shownText = slot.label
 
     visible: opacity > 0
     opacity: wanted ? 1 : 0
