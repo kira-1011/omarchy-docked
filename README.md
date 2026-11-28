@@ -21,8 +21,8 @@ It sits beside Omarchy's own layouts rather than replacing any of them:
 - `omarchy-hyprland-titlebars`, which Omarchy installs for its floating
   layout.
 
-Developed and tested on Omarchy 4.5.0 with Hyprland 0.56.2, on one laptop
-screen. See [Limits](#limits).
+Developed and tested on Omarchy 4.5.0 with Hyprland 0.56.2, on a laptop with
+one external monitor. See [Limits](#limits).
 
 ## Install
 
@@ -113,9 +113,10 @@ towards the dock, while the real window is tucked away underneath.
 
 ## Limits
 
-- **One screen.** It has only been run on a single laptop display. Several
-  monitors should work, as the dock and the effect are per screen, but that is
-  untested.
+- **Monitors.** Run on a laptop screen with one external monitor attached:
+  the dock and the workspace strip appear on both. Other arrangements are
+  untested. If the dock is ever missing where it should be,
+  `omarchy-shell omarchy.dock state` prints what it makes of each screen.
 - **Dock position.** The fold is tested with the dock at the bottom and on the
   left. Top and right use the same code and are untested.
 - **Returning to a slot** is exact when one window took over the minimized

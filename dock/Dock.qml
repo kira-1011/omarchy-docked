@@ -542,6 +542,9 @@ Item {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "configreloaded") root.refresh()
+      // Hyprland's list of monitors catches up a moment after it says one
+      // came or went, so each dock asks which is its own again then.
+      else if (name.indexOf("monitor") === 0) monitorSettle.restart()
       else if (name === "urgent") root.setUrgent(event.data, true)
       else if (name === "activewindowv2" || name === "closewindow") root.setUrgent(event.data, false)
       // Hyprland's window and workspace lists do not follow fullscreen on
@@ -553,6 +556,19 @@ Item {
     }
   }
 
+  // Counted up when Hyprland's monitors change, for the docks to ask again
+  // which monitor each of them is on.
+  property int monitorRevision: 0
+
+  Timer {
+    id: monitorSettle
+    interval: 600
+    onTriggered: {
+      root.monitorRevision++
+      root.refresh()
+    }
+  }
+
   ShellIpc {
     target: "omarchy.dock"
 
@@ -561,6 +577,27 @@ Item {
     function apps(): void { appGrid.toggle() }
     // docked-window-minimize hands a window over to be played out into the
     // dock, and tucks it away itself unless this answers "ok".
+    // What the dock makes of things, for when it is not where it should be:
+    //   omarchy-shell omarchy.dock state
+    function state(): string {
+      return JSON.stringify({
+        modes: root.modes,
+        pending: root.pendingModes,
+        reading: modeProc.running,
+        docks: docks.instances.map(function(dock) {
+          return {
+            screen: dock.screen ? dock.screen.name : null,
+            monitor: dock.monitor ? dock.monitor.name : null,
+            workspace: dock.workspaceId,
+            docked: dock.docked,
+            shown: dock.shown,
+            autohide: dock.autohide,
+            fullscreen: dock.fullscreenMode,
+            strip: dock.exclusiveZone
+          }
+        })
+      })
+    }
     // Brings a window back from the dock, as a click on its icon does.
     function restore(address: string): void {
       var wanted = String(address || "").replace(/^0x/, "")
