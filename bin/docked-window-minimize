@@ -1,10 +1,11 @@
 #!/bin/bash
 
 # Minimize a window to the dock: the active window, or the one at the address
-# given. Omarchy's omarchy-hyprland-window-minimize, which this follows, only
-# minimizes on floating workspaces; this does on docked ones as well (see
-# ~/.config/hypr/docked.lua). Minimized windows wait on a special workspace,
-# and the dock brings them back.
+# given. Omarchy's omarchy-hyprland-window-minimize, which this follows, sends
+# the window off at once. This has the dock fold it into its icon, keeps a
+# tiled window at the size it has while it waits, and remembers where it sat
+# so it comes back there (see ~/.config/hypr/docked.lua). Minimized windows
+# wait on a special workspace, and the dock brings them back.
 
 if [[ -n ${1:-} ]]; then
   WINDOW=$(hyprctl clients -j | jq -c --arg address "$1" 'first(.[] | select(.address == $address)) // empty')
@@ -17,9 +18,8 @@ read -r ADDRESS WORKSPACE X Y WIDTH HEIGHT < <(jq -r '"\(.address) \(.workspace.
 
 [[ -n $ADDRESS && $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
 
-# Only workspaces with the dock have a way to bring a window back.
-MODE=$(omarchy-hyprland-workspace-layout-current "$WORKSPACE")
-[[ $MODE == "floating" || $MODE == "docked" ]] || exit 0
+# Without a dock there is nowhere to bring a window back from.
+[[ $(omarchy-dock visibility 2>/dev/null) != "off" ]] || exit 0
 
 # Omarchy's layout commands read this tag to tell which workspaces still have
 # windows of theirs waiting in the dock.

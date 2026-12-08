@@ -1,5 +1,5 @@
--- The "docked" workspace mode: Omarchy's tiling (dwindle) layout, with the
--- titlebar buttons and the dock Omarchy otherwise keeps for floating workspaces.
+-- The "docked" workspace mode: Omarchy's tiling (dwindle) layout, with a dock
+-- that keeps a strip of the screen to itself and titlebars on the tiled windows.
 --
 -- Omarchy's o.workspace_mode knows dwindle, scrolling, and floating. This wraps
 -- it: a docked workspace is handed on as dwindle, and remembered here so its
@@ -7,44 +7,37 @@
 -- Omarchy writes (~/.local/state/omarchy/workspace-layouts), which is where the
 -- dock (~/.config/omarchy/plugins/kira.docked) and the scripts read it from:
 --   ~/.local/bin/docked-layout-cycle     cycles the modes, docked included
---   ~/.local/bin/docked-window-minimize  minimizes on docked workspaces too
+--   ~/.local/bin/docked-window-minimize  folds a window into the dock
 --
 -- Has to load before default.hypr.toggles, which runs the saved modes.
 
 local workspace_modes = require("default.hypr.workspace-modes")
 local paths = require("default.hypr.paths")
 
--- Windows on floating and docked workspaces carry this tag, and the titlebar
--- plugin draws on the windows that have it. Omarchy scopes the plugin with its
--- workspace_tag option instead, but that also leaves out every tiled window, so
--- the option is cleared and a window rule does the scoping (see refresh_titlebars).
+-- Windows on docked workspaces carry this tag.
+--
+-- Omarchy sets titlebars up for floating windows: its titlebar plugin, told a
+-- tag through workspace_tag, draws only on floating windows that carry it. For
+-- tiled ones on a docked workspace that option is cleared, which has the plugin
+-- draw on every window, and a window rule takes the titlebar back off the
+-- tiled windows that are not on a docked workspace (see scope_titlebars).
 local TITLEBAR_TAG = "docked-titlebar"
-local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local MINIMIZE = paths.home .. "/.local/bin/docked-window-minimize"
 
--- Omarchy's own are 30 and 20. A button's glyph is drawn at 0.62 of its size,
--- and a button has to fit inside the bar.
+-- Omarchy's own are 30 and 20. A button has to fit inside the bar.
 local BAR_HEIGHT = 32
 local BUTTON_SIZE = 26
--- Whether a titlebar names its app. The plugin can only write the name, not
--- draw the app's icon.
-local SHOW_TITLE = false
 
--- Apps that draw window buttons of their own, as Lua patterns matched against
--- the window class (find one with: hyprctl clients). They get no titlebar, so
+-- Apps that draw window buttons of their own, as regular expressions matched
+-- against the whole window class (find one with: hyprctl clients). They join
+-- the apps Omarchy already gives no titlebar, on every kind of workspace, so
 -- the buttons are not there twice; Super + M still minimizes them.
 local OWN_CONTROLS = {
-  "^org%.telegram%.desktop",
+  "org\\.telegram\\.desktop.*",
 }
 
-local function own_controls(class)
-  for _, pattern in ipairs(OWN_CONTROLS) do
-    if (class or ""):find(pattern) then
-      return true
-    end
-  end
-
-  return false
+if #OWN_CONTROLS > 0 and o.self_framed_apps then
+  o.self_framed_apps = "(?:" .. o.self_framed_apps .. "|" .. table.concat(OWN_CONTROLS, "|") .. ")"
 end
 
 -- Omarchy's mark on a window its floating mode floated, which it tiles again
@@ -61,23 +54,8 @@ local function tiled(mode)
   return mode == "docked" and "dwindle" or mode
 end
 
-local function has_titlebars(id)
-  local mode = modes[tostring(id)] or default_mode
-  return mode == "docked" or mode == "floating"
-end
-
-local function anything_docked()
-  if default_mode == "docked" then
-    return true
-  end
-
-  for _, mode in pairs(modes) do
-    if mode == "docked" then
-      return true
-    end
-  end
-
-  return false
+local function docked(id)
+  return (modes[tostring(id)] or default_mode) == "docked"
 end
 
 -- Special and named workspaces report an id below 1, and a window there keeps
@@ -89,8 +67,7 @@ local function sync(window, workspace)
     return
   end
 
-  local titled = has_titlebars(id) and not own_controls(window.class)
-  hl.dispatch(hl.dsp.window.tag({ tag = (titled and "+" or "-") .. TITLEBAR_TAG, window = window }))
+  hl.dispatch(hl.dsp.window.tag({ tag = (docked(id) and "+" or "-") .. TITLEBAR_TAG, window = window }))
 end
 
 local function sync_all(windows)
@@ -99,35 +76,25 @@ local function sync_all(windows)
   end
 end
 
--- Omarchy's minimize button only works on floating workspaces, and the plugin
--- cannot take a button back, so the button is pointed at the script that
--- minimizes on docked ones too as it is added, and given this file's size.
--- Omarchy and this file both add the buttons, whichever sets the titlebars up
--- first, so a repeat is dropped.
-local added = {}
-
+-- Omarchy adds the titlebar's buttons. As it does, they are given this file's
+-- size, and minimize is pointed at the script that folds the window into the
+-- dock and remembers where it sat. The plugin cannot take a button back, so
+-- this is done on their way in.
 local function hook_buttons()
   local bars = hl.plugin.hyprbars
   if not bars then
-    return false
+    return
   end
 
   bars.raw_add_button = bars.raw_add_button or bars.add_button
   bars.add_button = function(button)
-    if added[button.icon] then
-      return
-    end
-    added[button.icon] = true
     button.size = BUTTON_SIZE
-
-    if button.action:find("^omarchy%-hyprland%-window%-minimize ") then
+    if type(button.action) == "string" and button.action:find("^omarchy%-hyprland%-window%-minimize ") then
       button.action = MINIMIZE .. " %WINDOW%"
     end
 
     return bars.raw_add_button(button)
   end
-
-  return true
 end
 
 local function theme_colors()
@@ -138,98 +105,27 @@ local function theme_colors()
     for line in file:lines() do
       local key, value = line:match('^%s*([%w_]+)%s*=%s*"#(%x%x%x%x%x%x)"')
       if key then
-        colors[key] = "rgb(" .. value .. ")"
+        colors[key] = "#" .. value
       end
     end
 
     file:close()
   end
 
-  local background = colors.background or "rgb(1a1b26)"
+  local background = colors.background or "#1a1b26"
   local titlebar = colors.lighter_background
   if not titlebar or titlebar == background then
     titlebar = colors.selection or background
   end
 
-  return { foreground = colors.foreground or "rgb(c0caf5)", titlebar = titlebar }
-end
-
--- Omarchy sets the titlebars up itself once a workspace floats. With docked
--- workspaces and nothing floating that never happens, so this does the same
--- setup, kept in step with titlebars() in default/hypr/workspace-modes.lua.
-local configured = false
-
-local function set_up_titlebars()
-  if configured then
-    return
-  end
-
-  local file = io.open(TITLEBARS, "r")
-  if not file then
-    return
-  end
-  file:close()
-
-  hl.plugin.load(TITLEBARS)
-
-  -- On the first load of a session the plugin reloads the config once it is
-  -- in, and that pass finds it here.
-  if not hook_buttons() then
-    return
-  end
-  configured = true
-
-  local colors = theme_colors()
-  local window = [[window = "address:%WINDOW%"]]
-  local maximize = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'"
-
-  hl.config({
-    plugin = {
-      hyprbars = {
-        enabled = true,
-        bar_height = BAR_HEIGHT,
-        bar_color = colors.titlebar,
-        col = { text = colors.foreground },
-        bar_text_font = "monospace",
-        bar_text_size = 12,
-        bar_text_weight = "normal",
-        bar_text_align = "left",
-        bar_buttons_alignment = "right",
-        bar_part_of_window = true,
-        bar_precedence_over_border = true,
-        bar_padding = 10,
-        bar_button_padding = 8,
-        button_rounding = 0,
-        icon_on_hover = false,
-        inactive_button_color = colors.titlebar,
-        on_double_click = maximize,
-      },
-    },
-  })
-
-  for _, button in ipairs({
-    { icon = "×", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
-    { icon = "□", action = maximize },
-    { icon = "−", action = MINIMIZE .. " %WINDOW%" },
-  }) do
-    hl.plugin.hyprbars.add_button({
-      bg_color = colors.titlebar,
-      fg_color = colors.foreground,
-      size = BUTTON_SIZE,
-      icon = button.icon,
-      action = button.action,
-    })
-  end
+  return { foreground = colors.foreground or "#c0caf5", titlebar = titlebar }
 end
 
 -- The dock draws a titlebar on the picture it folds a minimized window into,
--- and reads how one looks from here, so the two cannot drift apart.
+-- and reads how one looks from here: the sizes above, and the colors Omarchy
+-- takes from the theme for it.
 local function publish_titlebar()
   local colors = theme_colors()
-  local function hex(color)
-    return "#" .. (color:match("%x%x%x%x%x%x") or "000000")
-  end
-
   local dir = paths.state_home .. "/docked-mode"
   os.execute("mkdir -p '" .. dir:gsub("'", "'\\''") .. "'")
   local file = io.open(dir .. "/titlebar.json", "w")
@@ -238,39 +134,40 @@ local function publish_titlebar()
   end
 
   file:write(string.format(
-    '{"height":%d,"button":%d,"padding":10,"buttonPadding":8,"color":"%s","text":"%s","icons":["×","□","−"]}\n',
-    BAR_HEIGHT, BUTTON_SIZE, hex(colors.titlebar), hex(colors.foreground)
+    '{"height":%d,"button":%d,"padding":10,"buttonPadding":8,"color":"%s","text":"%s","icons":["×","◫","□","−"]}\n',
+    BAR_HEIGHT, BUTTON_SIZE, colors.titlebar, colors.foreground
   ))
   file:close()
 end
 
--- Run after anything of Omarchy's that may have set the titlebars up, which
--- points the plugin back at its floating tag and its own look each time.
--- The rule needs the plugin loaded, as the effect it sets is the plugin's.
--- Without it a plugin with no workspace_tag draws on every window, so the two
--- are only ever set together.
+-- Run once Omarchy has set the titlebars up, which it does on every load of
+-- the config. The rule needs the plugin loaded, as the effect it sets is the
+-- plugin's, and without the rule a plugin with no workspace_tag draws on every
+-- window, so the two are only ever set together.
 --
--- It is one rule, matching on the tag alone, on purpose. Hyprland keeps one
--- value per plugin effect and, when a window changes, runs only the rules that
--- match on what changed. A catch-all rule turning titlebars off beside a tag
--- rule turning them on would win whenever a window's class was looked at again.
-local scoped = false
-
-local function refresh_titlebars()
-  if anything_docked() then
-    set_up_titlebars()
-  end
-
+-- The rule takes the titlebar off a window that is tiled and not on a docked
+-- workspace. Floating windows are left to Omarchy, as are the apps it gives no
+-- titlebar: Hyprland keeps one value per plugin effect and, when a window
+-- changes, runs only the rules that match on what changed, so a second rule
+-- setting this for the same window would be undone the next time the window
+-- floated or changed workspace. The rule is kept off those apps for that
+-- reason, not only to save the work.
+local function scope_titlebars()
   if not hl.plugin.hyprbars then
     return
   end
 
-  if not scoped then
-    scoped = true
-    hl.window_rule({ name = "docked-titlebar", match = { tag = "negative:" .. TITLEBAR_TAG }, ["hyprbars:no_bar"] = true })
-  end
+  hl.window_rule({
+    name = "docked-titlebar",
+    match = {
+      float = false,
+      tag = "negative:" .. TITLEBAR_TAG,
+      class = o.self_framed_apps and ("negative:" .. o.self_framed_apps) or nil,
+    },
+    ["hyprbars:no_bar"] = true,
+  })
 
-  hl.config({ plugin = { hyprbars = { workspace_tag = "", bar_height = BAR_HEIGHT, bar_title_enabled = SHOW_TITLE } } })
+  hl.config({ plugin = { hyprbars = { workspace_tag = "", bar_height = BAR_HEIGHT } } })
 end
 
 hook_buttons()
@@ -281,7 +178,6 @@ function o.workspace_mode(spec)
   if spec.default then
     default_mode = spec.default
     workspace_mode({ default = tiled(spec.default) })
-    refresh_titlebars()
     return
   end
 
@@ -289,7 +185,6 @@ function o.workspace_mode(spec)
   modes[workspace] = spec.mode
 
   workspace_mode({ workspace = spec.workspace, mode = tiled(spec.mode) })
-  refresh_titlebars()
   sync_all(hl.get_workspace_windows(workspace))
 end
 
@@ -299,7 +194,7 @@ local apply = workspace_modes.apply
 
 function workspace_modes.apply()
   apply()
-  refresh_titlebars()
+  scope_titlebars()
   publish_titlebar()
   sync_all(hl.get_windows())
 
@@ -580,7 +475,7 @@ function o.docked_restore(address, workspace)
         -- they are stacked, its titlebar, which its own size leaves out.
         local gap = hl.get_config("general.gaps_in")
         local around = (type(gap) == "number" and gap or 5) * 2
-        if not across and has_titlebars(id) then
+        if not across and docked(id) then
           around = around + BAR_HEIGHT
         end
         share = whole > 0 and ((across and slot.width or slot.height) + around) / (whole + around) or nil

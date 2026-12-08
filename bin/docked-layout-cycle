@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Cycle the active workspace through the tiling, docked, scrolling, and floating
-# layouts; "back" goes the other way. Omarchy's
-# omarchy-hyprland-workspace-layout-toggle, which this follows, with the docked
-# mode added: tiling with titlebar buttons and the dock (see
-# ~/.config/hypr/docked.lua).
+# Cycle the active workspace through the tiling, docked, floating, and
+# scrolling layouts; "back" goes the other way, and a layout's name sets that
+# one. Omarchy's omarchy-hyprland-workspace-layout-toggle, which this follows,
+# with the docked layout added: tiling around a dock that stays out, with
+# titlebars on the windows (see ~/.config/hypr/docked.lua).
 
 # Layout changes replace one notification instead of stacking a new one for
 # each press, so cycling through the layouts leaves a single, current one.
@@ -17,9 +17,9 @@ notify_layout() {
   fi
 }
 
-DIRECTION=${1:-next}
-if [[ $DIRECTION != "next" && $DIRECTION != "back" ]]; then
-  echo "Usage: docked-layout-cycle [back]" >&2
+TARGET=${1:-next}
+if [[ ! $TARGET =~ ^(next|back|dwindle|docked|floating|scrolling)$ ]]; then
+  echo "Usage: docked-layout-cycle [back|dwindle|docked|floating|scrolling]" >&2
   exit 1
 fi
 
@@ -32,20 +32,27 @@ MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
-if [[ $DIRECTION == "back" ]]; then
+if [[ $TARGET == "back" ]]; then
   case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=floating ;;
+    dwindle) NEW_MODE=scrolling ;;
+    scrolling) NEW_MODE=floating ;;
+    floating) NEW_MODE=docked ;;
+    *) NEW_MODE=dwindle ;;
+  esac
+elif [[ $TARGET == "next" ]]; then
+  case "$CURRENT_MODE" in
+    dwindle) NEW_MODE=docked ;;
+    docked) NEW_MODE=floating ;;
     floating) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=docked ;;
     *) NEW_MODE=dwindle ;;
   esac
 else
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=docked ;;
-    docked) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=floating ;;
-    *) NEW_MODE=dwindle ;;
-  esac
+  NEW_MODE=$TARGET
+fi
+
+# A workspace asked for the layout it has is left alone.
+if [[ $NEW_MODE == "$CURRENT_MODE" ]]; then
+  exit 0
 fi
 
 APPLY="o.workspace_mode({ workspace = \"$ACTIVE_WORKSPACE\", mode = \"$NEW_MODE\" })"
