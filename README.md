@@ -11,6 +11,8 @@ Omarchy's tiling layout arranged around a dock.
 - Minimizing folds a window into its dock icon and restoring unfolds it again,
   back into the slot it left.
 
+![A docked workspace: two tiled windows and a floating calculator with titlebars, and the dock along the bottom showing a live preview of the calculator's window](docs/screenshot.png)
+
 Since 4.6 Omarchy's own dock shows on tiled workspaces too, hidden until the
 pointer reaches its edge, and only floating windows have titlebars. The docked
 layout is for wanting both there all the time. It sits beside Omarchy's
@@ -64,7 +66,10 @@ On the dock:
 
 - Click an app to launch it, or to bring its window forward. With several
   windows, clicking again moves on to the next.
-- Right-click for the app's windows, a new window, pinning, and quitting.
+- Rest the pointer on an app for its windows, each drawn live. Click one to
+  bring that window forward, minimized or not.
+- Right-click for the app's windows by name, a new window, pinning, and
+  quitting.
 - Right-click the apps button for the dock's position, the workspace's
   layout, and when the dock is out on workspaces that are not docked.
 - A dot under an icon is a window: in the accent color for one that is
@@ -132,6 +137,8 @@ towards the dock, while the real window is tucked away underneath.
 - **Returning to a slot** is exact when one window took over the minimized
   window's space. When several share it, the window comes back beside the one
   holding most of it: the tiling layout cannot split a group of windows.
+- **Previews of minimized windows** show the window as it was when it was
+  minimized, as an app does not draw while it is hidden.
 - **Terminals ghost briefly on restore.** An app does not redraw while it is
   hidden, so the picture can be a moment out of date.
 - **A Chromium browser set to use the system title bar** has a titlebar when
