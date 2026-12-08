@@ -1,27 +1,30 @@
 # omarchy-docked
 
 A fourth workspace layout for [Omarchy](https://omarchy.org): **docked**. It is
-Omarchy's tiling layout with the two things Omarchy otherwise keeps for
-floating workspaces, a dock and titlebar buttons.
+Omarchy's tiling layout arranged around a dock.
 
 - Windows tile as they do in the tiling layout.
-- Each window has a titlebar with minimize, maximize, and close.
-- A dock sits along the bottom (or any edge) in a strip of its own, with
-  pinned and running apps.
+- The dock stays out along the bottom (or any edge), in a strip of the screen
+  the windows stop short of.
+- Tiled windows have a titlebar, with the app's icon and buttons to minimize,
+  maximize, and close.
 - Minimizing folds a window into its dock icon and restoring unfolds it again,
   back into the slot it left.
 
-It sits beside Omarchy's own layouts rather than replacing any of them:
-`Super + L` cycles a workspace through tiling, docked, scrolling, and floating.
+Since 4.6 Omarchy's own dock shows on tiled workspaces too, hidden until the
+pointer reaches its edge, and only floating windows have titlebars. The docked
+layout is for wanting both there all the time. It sits beside Omarchy's
+layouts rather than replacing any: `Super + L` cycles a workspace through
+tiling, docked, floating, and scrolling.
 
 ## Requirements
 
-- Omarchy 4.5 or later, with Hyprland configured in Lua
-  (`~/.config/hypr/hyprland.lua`).
-- `omarchy-hyprland-titlebars`, which Omarchy installs for its floating
-  layout.
+- Omarchy 4.6 or later, with Hyprland configured in Lua
+  (`~/.config/hypr/hyprland.lua`). For Omarchy 4.5, use the commit tagged
+  `omarchy-4.5`.
+- `omarchy-hyprland-titlebars`, which Omarchy installs.
 
-Developed and tested on Omarchy 4.5.0 with Hyprland 0.56.2, on a laptop with
+Developed and tested on Omarchy 4.6.0 with Hyprland 0.57.2, on a laptop with
 one external monitor. See [Limits](#limits).
 
 ## Install
@@ -48,7 +51,7 @@ is in the way is kept beside the link as a `.bak`.
 
 | Key | Does |
 | --- | --- |
-| `Super + L` | Cycle the workspace's layout: tiling, docked, scrolling, floating |
+| `Super + L` | Cycle the workspace's layout: tiling, docked, floating, scrolling |
 | `Super + Alt + L` | Cycle it the other way |
 | `Super + M` | Minimize the window to the dock |
 | `Super + Ctrl + M` | Bring back the window minimized last |
@@ -62,7 +65,8 @@ On the dock:
 - Click an app to launch it, or to bring its window forward. With several
   windows, clicking again moves on to the next.
 - Right-click for the app's windows, a new window, pinning, and quitting.
-- Right-click the apps button for the dock's position and auto-hide.
+- Right-click the apps button for the dock's position, the workspace's
+  layout, and when the dock is out on workspaces that are not docked.
 - A dot under an icon is a window: in the accent color for one that is
   minimized.
 - An app that asks for attention hops and wears a badge until you look at it.
@@ -77,8 +81,11 @@ At the top of `hypr/docked.lua`:
 | Setting | For |
 | --- | --- |
 | `BAR_HEIGHT`, `BUTTON_SIZE` | The titlebar's height and the size of its buttons |
-| `SHOW_TITLE` | Whether a titlebar names its app |
-| `OWN_CONTROLS` | Apps that draw window buttons of their own and get no titlebar, by window class |
+| `OWN_CONTROLS` | Apps that draw window buttons of their own and get no titlebar, as regular expressions matched against the window class |
+
+Chromium browsers follow Omarchy's own rule: one gets a titlebar only while
+its "Use system title bar and borders" setting is on, when it has no frame of
+its own.
 
 At the top of `dock/MinimizeEffect.qml`, `duration` is how long a window takes
 to fold away or unfold. At the top of `dock/DockWindow.qml`, `magnifyMax` and
@@ -88,7 +95,8 @@ Edits to the `.qml` files take effect after `omarchy restart shell`. Note that
 editing files here makes `omarchy plugin update` stop at the conflict; keep
 your changes in a fork if you want both.
 
-The dock's pinned apps, position, and auto-hide are Omarchy's own settings:
+The dock's pinned apps, position, background, and when it is out on workspaces
+that are not docked are Omarchy's own settings:
 `omarchy dock --help`.
 
 ## How it works
@@ -103,9 +111,11 @@ The dock and the workspace strip are copies of Omarchy's own, changed to know
 the layout. The dock shows on docked workspaces and keeps its strip of the
 screen there, and the workspace strip draws an icon for the layout.
 
-Titlebars come from Omarchy's titlebar plugin. It draws only on floating
-windows while its `workspace_tag` option is set, so `docked.lua` clears that
-option and scopes titlebars with a window rule instead.
+Titlebars come from Omarchy's titlebar plugin, as Omarchy sets it up. Told a
+tag through its `workspace_tag` option, the plugin draws only on floating
+windows, so `docked.lua` clears that option, which has it draw on every
+window, and adds one window rule that takes the titlebar back off tiled
+windows that are not on a docked workspace.
 
 Hyprland cannot bend a window, so the fold is a picture: one frame of the
 window is captured, shown over it, and cut into strips that are each squeezed
@@ -124,7 +134,9 @@ towards the dock, while the real window is tucked away underneath.
   holding most of it: the tiling layout cannot split a group of windows.
 - **Terminals ghost briefly on restore.** An app does not redraw while it is
   hidden, so the picture can be a moment out of date.
-- **No app icon in the titlebar.** The titlebar plugin draws text only.
+- **A Chromium browser set to use the system title bar** has a titlebar when
+  tiled on any workspace, not only a docked one. Omarchy's rule for those
+  browsers and this layout's rule cannot both be applied to the same window.
 - **Copies do not follow Omarchy.** When Omarchy changes its dock, workspace
   strip, or workspace modes, this does not pick the change up by itself.
   `docked-upstream-check` says when that has happened, and `--diff` shows

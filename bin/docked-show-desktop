@@ -8,9 +8,8 @@
 WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
 [[ $WORKSPACE =~ ^[0-9]+$ ]] || exit 1
 
-# Only workspaces with the dock have a way to bring a window back singly.
-MODE=$(omarchy-hyprland-workspace-layout-current "$WORKSPACE")
-[[ $MODE == "floating" || $MODE == "docked" ]] || exit 0
+# Without a dock there is no way to bring a window back singly.
+[[ $(omarchy-dock visibility 2>/dev/null) != "off" ]] || exit 0
 
 # Each window it minimizes is tagged with the workspace and its turn, so they
 # come back in the opposite order, which is what puts a tiled layout back.
